@@ -303,7 +303,8 @@ function switchAdminTab(tab) {
   const tabs = {
     content: 'admin-content',
     stats: 'admin-stats',
-    photos: 'admin-photos'
+    photos: 'admin-photos',
+    site: 'admin-site'
   };
   Object.entries(tabs).forEach(([name, prefix]) => {
     document.getElementById(prefix + '-tab').classList.toggle('active', tab === name);
@@ -402,7 +403,57 @@ function resetDemoData() {
 
 function bindAdmin() {
   document.getElementById('project-goal-text').textContent = contentConfig.goal;
+  window.addEventListener('sgc-site-content-loaded', event => {
+    if (event.detail?.project) {
+      contentConfig = normalizeContent(event.detail.project);
+      document.getElementById('project-goal-text').textContent = contentConfig.goal;
+      const activeTab = document.querySelector('.compartment-tab.active');
+      if (activeTab) renderCompartment(activeTab.dataset.compartment);
+      renderAdminForm();
+    }
+  });
   const adminOpen = document.getElementById('admin-open');
+  const maintenanceEnabled = document.getElementById('admin-maintenance-enabled');
+  const maintenanceMessage = document.getElementById('admin-maintenance-message');
+  const maintenanceStatus = document.getElementById('admin-maintenance-status');
+  let maintenanceFormDirty = false;
+  const renderMaintenanceControls = updateFields => {
+    const state = window.SGCMaintenance?.getState();
+    if (!state) return;
+    if (updateFields) {
+      maintenanceEnabled.checked = state.enabled;
+      maintenanceMessage.value = state.message;
+    }
+    maintenanceStatus.textContent = state.enabled ? 'Сайт закрыт для посетителей.' : 'Сайт открыт для посетителей.';
+    maintenanceStatus.classList.remove('admin-error');
+  };
+  maintenanceEnabled.addEventListener('change', () => { maintenanceFormDirty = true; });
+  maintenanceMessage.addEventListener('input', () => { maintenanceFormDirty = true; });
+  document.getElementById('admin-maintenance-save').addEventListener('click', async () => {
+    maintenanceStatus.textContent = 'Сохраняю…';
+    maintenanceStatus.classList.remove('admin-error');
+    try {
+      await MoodleShell.setSiteMaintenance(maintenanceEnabled.checked, maintenanceMessage.value);
+      maintenanceFormDirty = false;
+      renderMaintenanceControls(true);
+    } catch (error) {
+      console.error('Не удалось изменить режим обслуживания.', error);
+      maintenanceStatus.textContent = error.message;
+      maintenanceStatus.classList.add('admin-error');
+    }
+  });
+  window.addEventListener('sgc-maintenance-status', () => {
+    renderMaintenanceControls(!maintenanceFormDirty);
+  });
+  window.addEventListener('sgc-maintenance-error', event => {
+    maintenanceStatus.textContent = 'Настройка не загружена. Выполните supabase/maintenance-mode.sql в Supabase.';
+    maintenanceStatus.classList.add('admin-error');
+    console.error('Не удалось загрузить настройки доступности сайта.', event.detail);
+  });
+  window.addEventListener('moodle-admin-auth', event => {
+    if (event.detail.authenticated) renderMaintenanceControls(!maintenanceFormDirty);
+  });
+  renderMaintenanceControls(true);
   const setAdminButtonVisibility = authenticated => {
     adminOpen.hidden = !authenticated;
     adminOpen.style.display = authenticated ? '' : 'none';
@@ -414,10 +465,34 @@ function bindAdmin() {
   document.getElementById('admin-content-tab').addEventListener('click', () => switchAdminTab('content'));
   document.getElementById('admin-stats-tab').addEventListener('click', () => switchAdminTab('stats'));
   document.getElementById('admin-photos-tab').addEventListener('click', () => switchAdminTab('photos'));
-  document.getElementById('admin-save').addEventListener('click', () => {
+  document.getElementById('admin-site-tab').addEventListener('click', () => {
+    switchAdminTab('site');
+    renderQuizEditor();
+  });
+  const quizEditor = document.getElementById('admin-quiz-json');
+  const quizStatus = document.getElementById('admin-quiz-status');
+  const renderQuizEditor = () => {
+    if (window.SGCContent) quizEditor.value = JSON.stringify(window.SGCContent.getQuiz(), null, 2);
+  };
+  window.addEventListener('sgc-site-content-loaded', renderQuizEditor);
+  document.getElementById('admin-quiz-save').addEventListener('click', async () => {
+    quizStatus.textContent = 'Проверяю и сохраняю…';
+    quizStatus.classList.remove('admin-error');
     try {
-      applyContent(contentFromAdminForm());
-      setAdminStatus('Изменения сохранены в этом браузере.');
+      const quiz = JSON.parse(quizEditor.value);
+      await window.SGCContent.saveQuiz(quiz);
+      quizStatus.textContent = 'Тест сохранён для всех посетителей.';
+    } catch (error) {
+      console.error('Не удалось сохранить вопросы теста.', error);
+      quizStatus.textContent = error instanceof SyntaxError ? 'Проверьте синтаксис JSON.' : error.message;
+      quizStatus.classList.add('admin-error');
+    }
+  });
+  document.getElementById('admin-save').addEventListener('click', async () => {
+    try {
+      await window.SGCContent.saveProject(contentFromAdminForm());
+      applyContent(normalizeContent(window.SGCContent.getState().project));
+      setAdminStatus('Изменения сохранены для всех посетителей.');
     } catch (error) {
       console.error('Не удалось сохранить изменения редактора.', error);
       setAdminStatus(error.message, true);
@@ -460,9 +535,10 @@ function bindAdmin() {
     if (!file) return;
     try {
       const imported = validateImportedContent(JSON.parse(await file.text()));
-      applyContent(imported);
+      await window.SGCContent.saveProject(imported);
+      applyContent(normalizeContent(window.SGCContent.getState().project));
       renderAdminForm();
-      setAdminStatus('JSON импортирован и сохранён локально.');
+      setAdminStatus('JSON импортирован и сохранён для всех посетителей.');
     } catch (error) {
       console.error('Не удалось импортировать JSON.', error);
       setAdminStatus(error.message || 'Не удалось прочитать файл JSON.', true);

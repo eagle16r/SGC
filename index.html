@@ -9,8 +9,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/moodle-shell.css">
+  <link rel="stylesheet" href="assets/site-maintenance.css">
+  <link rel="stylesheet" href="assets/site-content.css">
 </head>
-<body id="page-course-view-tiles" class="format-tiles limitedwidth path-course path-course-view chrome dir-ltr lang-ru lms-surgu-ru pagelayout-course course-14432 theme uses-drawers has-secondarynavigation" data-bs-theme="light" data-page="course">
+<body id="page-course-view-tiles" class="format-tiles limitedwidth path-course path-course-view chrome dir-ltr lang-ru lms-surgu-ru pagelayout-course course-14432 theme uses-drawers has-secondarynavigation" data-bs-theme="light" data-page="course" data-maintenance-state="checking">
   <div id="page-content">
     <header id="page-header">
       <h1>Первая помощь рядом!</h1>
@@ -71,9 +73,24 @@
             <button type="button" class="btn btn-light active" id="admin-content-tab" role="tab" aria-selected="true">Редактор</button>
             <button type="button" class="btn btn-light" id="admin-stats-tab" role="tab" aria-selected="false">Статистика</button>
             <button type="button" class="btn btn-light" id="admin-photos-tab" role="tab" aria-selected="false">Фото</button>
+            <button type="button" class="btn btn-light" id="admin-site-tab" role="tab" aria-selected="false">Сайт и тест</button>
           </div>
           <div id="admin-content-panel" role="tabpanel" aria-labelledby="admin-content-tab">
-          <p class="grade-note">Тексты проекта сохраняются только в этом браузере.</p>
+          <p class="grade-note">Настройки редактора проекта сохраняются в Supabase и видны всем посетителям.</p>
+          <section class="maintenance-settings" aria-labelledby="maintenance-title">
+            <h3 id="maintenance-title">Доступность сайта</h3>
+            <p class="grade-note">Режим обслуживания скроет страницы для посетителей. Администратор сможет продолжить работу и снова открыть сайт.</p>
+            <p class="grade-note">Перед первым использованием выполните SQL-файл <code>supabase/maintenance-mode.sql</code> в редакторе SQL проекта Supabase.</p>
+            <label class="admin-field maintenance-toggle">
+              <input type="checkbox" id="admin-maintenance-enabled">
+              Закрыть сайт для посетителей
+            </label>
+            <label class="admin-field">Сообщение посетителям
+              <textarea id="admin-maintenance-message" rows="2">Сайт временно закрыт на обслуживание. Пожалуйста, зайдите позже.</textarea>
+            </label>
+            <button type="button" class="btn btn-red" id="admin-maintenance-save">Сохранить режим сайта</button>
+            <p id="admin-maintenance-status" class="grade-note" role="status" aria-live="polite"></p>
+          </section>
           <label class="admin-field">Цель проекта
             <textarea id="admin-goal" rows="3"></textarea>
           </label>
@@ -113,10 +130,25 @@
           </div>
           <p id="admin-photo-status" class="grade-note" role="status" aria-live="polite"></p>
         </div>
+        <div class="admin-dialog-content" id="admin-site-panel" role="tabpanel" aria-labelledby="admin-site-tab" hidden>
+          <h3>Редактирование всего сайта</h3>
+          <p class="grade-note">На любой странице откройте панель «Редактор сайта»: можно менять тексты прямо на странице, скрывать и переставлять разделы, добавлять новые блоки и менять цвета. Фото настраиваются во вкладке «Фото».</p>
+          <p class="grade-note">Чтобы включить общее сохранение содержимого, повторно выполните обновлённый файл <code>supabase/maintenance-mode.sql</code> в SQL Editor Supabase.</p>
+          <label class="admin-field">Вопросы теста (JSON)
+            <textarea id="admin-quiz-json" rows="16" spellcheck="false"></textarea>
+          </label>
+          <p class="grade-note">Для каждого вопроса укажите текст q, варианты opts, номер правильного ответа a (нумерация с 0) и объяснение exp.</p>
+          <div class="admin-actions">
+            <button type="button" class="btn btn-olive" id="admin-quiz-save">Сохранить тест для всех</button>
+          </div>
+          <p id="admin-quiz-status" class="grade-note" role="status" aria-live="polite"></p>
+        </div>
       </dialog>
   </div>
   <script src="assets/supabase-config.js"></script>
   <script src="assets/moodle-shell.js"></script>
+  <script src="assets/site-maintenance.js"></script>
+  <script src="assets/site-content.js"></script>
   <script src="assets/course.js"></script>
 </body>
 </html>
