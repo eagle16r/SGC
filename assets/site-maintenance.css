@@ -1,0 +1,39 @@
+body[data-maintenance-state="checking"] > :not(#maintenance-screen),
+body[data-maintenance-state="closed"] > :not(#maintenance-screen) {
+  visibility: hidden !important;
+}
+
+#maintenance-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: #24301a;
+  background: #f5f6f2;
+  text-align: center;
+}
+
+#maintenance-screen[hidden] {
+  display: none;
+}
+
+#maintenance-screen section {
+  width: min(100%, 560px);
+  padding: 32px;
+  border: 1px solid #e2e6db;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 16px 48px rgb(36 48 26 / 10%);
+}
+
+#maintenance-screen h1 {
+  margin: 0 0 12px;
+  font-size: clamp(24px, 5vw, 36px);
+}
+
+#maintenance-screen p {
+  margin: 0;
+  line-height: 1.6;
+}

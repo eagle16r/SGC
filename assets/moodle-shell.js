@@ -331,12 +331,49 @@
   async function restoreAdminSession() {
     try {
       const saved = JSON.parse(sessionStorage.getItem(AUTH_SESSION_KEY) || 'null');
-      if (saved) await verifyAdminSession(saved);
+      if (saved && await verifyAdminSession(saved)) {
+        window.dispatchEvent(new CustomEvent('moodle-admin-auth', { detail: { authenticated: true } }));
+      }
     } catch (error) {
       clearAuthSession();
       if (error instanceof SyntaxError) console.warn('Локальная сессия администратора повреждена.', error);
       else console.error('Не удалось проверить сессию администратора.', error);
     }
+  }
+
+  async function setSiteMaintenance(enabled, message) {
+    if (!adminUser || !adminSession?.accessToken) throw new Error('Нужен вход администратора.');
+    const response = await supabaseRequest('/rest/v1/site_settings?id=eq.maintenance', {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${adminSession.accessToken}`,
+        Prefer: 'return=representation'
+      },
+      body: JSON.stringify({
+        maintenance_enabled: Boolean(enabled),
+        maintenance_message: String(message).trim()
+      })
+    });
+    if (!Array.isArray(response) || !response[0]) {
+      throw new Error('Настройка сайта не найдена. Сначала выполните SQL-файл supabase/maintenance-mode.sql в Supabase.');
+    }
+    window.dispatchEvent(new CustomEvent('sgc-maintenance-updated', { detail: response[0] }));
+    return response[0];
+  }
+
+  async function saveSiteContent(content) {
+    if (!adminUser || !adminSession?.accessToken) throw new Error('Нужен вход администратора.');
+    const response = await supabaseRequest('/rest/v1/site_settings?id=eq.maintenance', {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${adminSession.accessToken}`,
+        Prefer: 'return=representation'
+      },
+      body: JSON.stringify({ content })
+    });
+    if (!Array.isArray(response) || !response[0]) throw new Error('Не удалось сохранить настройки сайта в Supabase.');
+    window.dispatchEvent(new CustomEvent('sgc-site-content-updated', { detail: response[0].content }));
+    return response[0].content;
   }
 
   function getStoredPhotos() {
@@ -425,26 +462,34 @@
 
     const extension = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const path = `${target}-${Date.now()}-${crypto.randomUUID()}.${extension}`;
-    const response = await fetch(`${config.url}/storage/v1/object/${encodeURIComponent(config.photoBucket)}/${path}`, {
-      method: 'POST',
-      headers: {
-        apikey: config.anonKey,
-        Authorization: `Bearer ${adminSession.accessToken}`,
-        'Content-Type': file.type,
-        'x-upsert': 'true'
-      },
-      body: file
-    });
+    let response;
+    try {
+      response = await fetch(`${config.url}/storage/v1/object/${encodeURIComponent(config.photoBucket)}/${path}`, {
+        method: 'POST',
+        headers: {
+          apikey: config.anonKey,
+          Authorization: `Bearer ${adminSession.accessToken}`,
+          'Content-Type': file.type
+        },
+        body: file
+      });
+    } catch (error) {
+      throw new Error(`Не удалось загрузить файл в Supabase Storage: ${error.message}`);
+    }
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(body.message || body.error || 'Не удалось загрузить фото. Проверьте bucket project-photos и Storage policies.');
+      throw new Error(`Не удалось загрузить файл в Supabase Storage: ${body.message || body.error || `HTTP ${response.status}. Проверьте bucket ${config.photoBucket} и Storage policy INSERT.`}`);
     }
 
     const publicUrl = `${config.url}/storage/v1/object/public/${encodeURIComponent(config.photoBucket)}/${path}`;
+    try {
+      await saveRemotePhoto(target, publicUrl);
+    } catch (error) {
+      throw new Error(`Файл загружен в Storage, но не удалось сохранить ссылку в таблице project_photos: ${error.message}`);
+    }
     const photos = getStoredPhotos();
     photos[target] = publicUrl;
     localStorage.setItem(PHOTO_STORAGE_KEY, JSON.stringify(photos));
-    await saveRemotePhoto(target, publicUrl);
     applyStoredPhotos();
     return publicUrl;
   }
@@ -620,6 +665,8 @@
     uploadProjectPhoto,
     removeProjectPhoto,
     getStoredPhotos,
+    setSiteMaintenance,
+    saveSiteContent,
     markVisited(key) {
       const state = getState();
       if (!TILE_KEYS.includes(key)) return;

@@ -800,3 +800,24 @@ body[data-bs-theme="dark"] {
     .nav-icon-btn { width: 32px; height: 32px; }
     .userinitials { min-width: 48px; height: 30px; padding: 0 6px; }
   }
+.maintenance-settings {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--border-color, #d9dfcf);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+
+.maintenance-settings h3 {
+  margin-top: 0;
+}
+
+.maintenance-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.maintenance-toggle input {
+  width: auto;
+}
