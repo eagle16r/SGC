@@ -398,7 +398,7 @@
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new Error(body.message || body.error || 'Таблица project_photos недоступна или запрещена для записи.');
+      throw new Error(`Не удалось сохранить ссылку в project_photos: ${body.message || body.error || 'таблица недоступна или запись запрещена.'}`);
     }
   }
 
@@ -430,14 +430,13 @@
       headers: {
         apikey: config.anonKey,
         Authorization: `Bearer ${adminSession.accessToken}`,
-        'Content-Type': file.type,
-        'x-upsert': 'true'
+        'Content-Type': file.type
       },
       body: file
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(body.message || body.error || 'Не удалось загрузить фото. Проверьте bucket project-photos и Storage policies.');
+      throw new Error(`Не удалось загрузить файл в Storage (${response.status}): ${body.message || body.error || 'проверьте bucket project-photos и Storage policies.'}`);
     }
 
     const publicUrl = `${config.url}/storage/v1/object/public/${encodeURIComponent(config.photoBucket)}/${path}`;
