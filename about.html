@@ -16,7 +16,7 @@
     <section class="block-card">
       <h3>Команда проекта · группа 501-51</h3>
       <div class="photo-frame team-photo">
-        <img src="assets/team.jpg" alt="Фото команды группы 501-51" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+        <img src="assets/team.jpg" data-photo-target="team" alt="Фото команды группы 501-51" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
         <div class="image-placeholder" hidden>Фото команды группы 501-51</div>
       </div>
       <div class="team-grid">
@@ -33,7 +33,7 @@
     <section class="block-card supervisor-card">
       <h3>Руководитель проекта</h3>
       <div class="photo-frame">
-        <img src="assets/supervisor.jpg" alt="Коваленко Лариса Анатольевна" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+        <img src="assets/supervisor.jpg" data-photo-target="supervisor" alt="Коваленко Лариса Анатольевна" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
         <div class="image-placeholder" hidden>Фото руководителя Коваленко Л. А.</div>
       </div>
       <h3>Коваленко Лариса Анатольевна</h3>
@@ -48,6 +48,7 @@
       </ul>
     </section>
   </div>
+  <script src="assets/supabase-config.js"></script>
   <script src="assets/moodle-shell.js"></script>
 </body>
 </html>
