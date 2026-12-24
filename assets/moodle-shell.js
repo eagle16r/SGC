@@ -1,17 +1,15 @@
 (function () {
   const STORAGE_KEY = 'moodle-course-state-v1';
-  const TILE_KEYS = ['red', 'yellow', 'blue', 'green', 'tq', 'burn', 'cpr', 'quiz', 'proj', 'qr'];
+  const TILE_KEYS = ['kit', 'tq', 'burn', 'cpr', 'quiz', 'proj', 'about'];
+  const COMPARTMENT_KEYS = ['red', 'yellow', 'blue', 'green'];
   const TITLES = {
-    red: '1. Красный: кровотечение',
-    yellow: '2. Жёлтый: раны и ожоги',
-    blue: '3. Синий: иммобилизация',
-    green: '4. Зелёный: оснащение и 112',
-    tq: '5. Таймер жгута CAT и 112',
-    burn: '6. Таймеры: ожог и холод',
-    cpr: '7. СЛР и метроном',
-    quiz: '8. Итоговое тестирование',
-    proj: '9. Управление проектом',
-    qr: '10. Инструкция и QR-код'
+    kit: 'Отсеки набора (1–4)',
+    tq: 'Таймер жгута CAT и чек-лист 112',
+    burn: 'Таймеры: ожог (20 мин) и холод (15 мин)',
+    cpr: 'СЛР: алгоритм и метроном',
+    quiz: 'Итоговый тест (12 вопросов)',
+    proj: 'Паспорт проекта: Гант и RACI',
+    about: 'О нас (команда и руководитель)'
   };
 
   function getState() {
@@ -20,13 +18,14 @@
       const result = state.quizResult;
       return {
         visitedTiles: Array.isArray(state.visitedTiles) ? state.visitedTiles.filter(key => TILE_KEYS.includes(key)) : [],
+        visitedCompartments: Array.isArray(state.visitedCompartments) ? state.visitedCompartments.filter(key => COMPARTMENT_KEYS.includes(key)) : [],
         quizAttempt: state.quizAttempt && typeof state.quizAttempt === 'object' ? state.quizAttempt : null,
         quizResult: result && Number.isFinite(result.score) && Number.isFinite(result.total) && Number.isFinite(result.percentage) ? result : null,
         darkMode: Boolean(state.darkMode)
       };
     } catch (error) {
       console.warn('Не удалось прочитать состояние курса из localStorage.', error);
-      return { visitedTiles: [], quizAttempt: null, quizResult: null, darkMode: false };
+      return { visitedTiles: [], visitedCompartments: [], quizAttempt: null, quizResult: null, darkMode: false };
     }
   }
 
@@ -50,7 +49,7 @@
         `<div class="cp-cell ${state.visitedTiles.includes(key) ? 'completed' : 'todo'}" title="${TITLES[key]}"></div>`
       ).join('');
     }
-    if (label) label.textContent = `Открыто: ${state.visitedTiles.length} из ${TILE_KEYS.length}`;
+    if (label) label.textContent = `Разделы: ${state.visitedTiles.length} из ${TILE_KEYS.length} · Отсеки: ${state.visitedCompartments.length} из ${COMPARTMENT_KEYS.length}`;
 
     const score = state.quizResult;
     const gradeCell = document.getElementById('grade-quiz-cell');
@@ -89,14 +88,11 @@
     if (!content) return;
     const page = document.body.dataset.page || 'course';
     const primaryLinks = [
-      ['index.html', 'Курс', 'course'],
-      ['participants.html', 'Участники', 'participants'],
-      ['grades.html', 'Оценки', 'grades'],
-      ['overview.html', 'Элементы курса', 'overview'],
-      ['quiz.html', 'Тест', 'quiz']
+      ['index.html', 'Проект', 'course'],
+      ['about.html', 'О нас', 'about']
     ];
     const links = primaryLinks.map(([href, label, key]) =>
-      `<a href="${href}" ${page === key ? 'aria-current="page"' : ''}>${label}</a>`
+      `<a href="${href}" ${page === key || (key === 'quiz' && page === 'quiz-result') ? 'aria-current="page"' : ''}>${label}</a>`
     ).join('');
     const courseLinks = TILE_KEYS.map(key =>
       `<a class="ci-link" href="index.html?tile=${key}">${TITLES[key]}</a>`
@@ -108,13 +104,12 @@
       <nav class="navbar fixed-top navbar-expand border-bottom px-2" aria-label="Навигация по сайту">
         <div class="nav-left">
           <a href="index.html" class="navbar-brand"><span class="brand-logo-badge">S</span><span>LMS СурГУ</span></a>
-          <div class="primary-nav">${links}</div>
         </div>
         <div class="nav-right">
           <button type="button" class="theme-switch-btn" id="dark-toggle">🌙 Тёмная тема</button>
           <button type="button" class="nav-icon-btn" title="Уведомления" aria-label="Уведомления">🔔</button>
           <button type="button" class="nav-icon-btn" title="Сообщения" aria-label="Сообщения">💬</button>
-          <div class="userinitials" title="Рахманов Руслан Маратович">РР</div>
+          <div class="userinitials" title="Гость">Гость</div>
         </div>
       </nav>
       <nav class="secondary-navigation d-print-none moove" aria-label="Разделы курса">
@@ -152,8 +147,11 @@
     wrapper.querySelector('#dark-toggle').textContent = state.darkMode ? '☀️ Светлая тема' : '🌙 Тёмная тема';
     renderProgress(state);
 
-    if (page === 'quiz' && !state.visitedTiles.includes('quiz')) {
+    if ((page === 'quiz' || page === 'quiz-result') && !state.visitedTiles.includes('quiz')) {
       updateState({ visitedTiles: [...state.visitedTiles, 'quiz'] });
+    }
+    if (page === 'about' && !state.visitedTiles.includes('about')) {
+      updateState({ visitedTiles: [...state.visitedTiles, 'about'] });
     }
   }
 
@@ -172,6 +170,12 @@
       const state = getState();
       if (TILE_KEYS.includes(key) && !state.visitedTiles.includes(key)) {
         updateState({ visitedTiles: [...state.visitedTiles, key] });
+      }
+    },
+    markCompartmentVisited(key) {
+      const state = getState();
+      if (COMPARTMENT_KEYS.includes(key) && !state.visitedCompartments.includes(key)) {
+        updateState({ visitedCompartments: [...state.visitedCompartments, key] });
       }
     },
     renderProgress
