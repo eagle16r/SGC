@@ -1,4 +1,4 @@
-const TILE_KEYS = ['kit','tq','burn','cpr','quiz','proj','about'];
+const TILE_KEYS = ['proj','about','kit','tq','burn','cpr','quiz'];
 const COMPARTMENT_KEYS = ['red','yellow','blue','green'];
 const CONTENT_STORAGE_KEY = 'moodle-course-content-v1';
 const COURSE_GOAL = 'Обеспечение гражданского населения прифронтовых районов базовыми наборами первой помощи, объём — 10 наборов.';
@@ -212,17 +212,18 @@ function fmtMS(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String
 
 function tqStart() {
   if (tqTimer) return;
+  MoodleShell.recordTimerStart('cat');
   if (tqSec === 0) { const n = new Date(); tqFixed = `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`; const ft = document.getElementById('tq-fixed-time'); if (ft) ft.textContent = `Время фиксации: ${tqFixed}`; }
   tqTimer = setInterval(() => { tqSec++; const el = document.getElementById('tq-display'); if (el) { el.textContent = fmtHMS(tqSec); if (tqSec >= 3600) el.classList.add('alert'); } }, 1000);
 }
 function tqPause() { clearInterval(tqTimer); tqTimer = null; }
 function tqReset() { tqPause(); tqSec = 0; tqFixed = '—'; const el = document.getElementById('tq-display'); if (el) { el.textContent = '00:00:00'; el.classList.remove('alert'); } }
 
-function burnStart() { if (!burnTimer) burnTimer = setInterval(() => { if (burnRem > 0) { burnRem--; const el = document.getElementById('burn-display'); if (el) el.textContent = fmtMS(burnRem); } else burnPause(); }, 1000); }
+function burnStart() { if (!burnTimer) { MoodleShell.recordTimerStart('burn'); burnTimer = setInterval(() => { if (burnRem > 0) { burnRem--; const el = document.getElementById('burn-display'); if (el) el.textContent = fmtMS(burnRem); } else burnPause(); }, 1000); } }
 function burnPause() { clearInterval(burnTimer); burnTimer = null; }
 function burnReset() { burnPause(); burnRem = 1200; const el = document.getElementById('burn-display'); if (el) el.textContent = fmtMS(burnRem); }
 
-function coldStart() { if (!coldTimer) coldTimer = setInterval(() => { if (coldRem > 0) { coldRem--; const el = document.getElementById('cold-display'); if (el) el.textContent = fmtMS(coldRem); } else coldPause(); }, 1000); }
+function coldStart() { if (!coldTimer) { MoodleShell.recordTimerStart('cold'); coldTimer = setInterval(() => { if (coldRem > 0) { coldRem--; const el = document.getElementById('cold-display'); if (el) el.textContent = fmtMS(coldRem); } else coldPause(); }, 1000); } }
 function coldPause() { clearInterval(coldTimer); coldTimer = null; }
 function coldReset() { coldPause(); coldRem = 900; const el = document.getElementById('cold-display'); if (el) el.textContent = fmtMS(coldRem); }
 
@@ -240,7 +241,7 @@ function cprTick() {
   if (cir) { cir.classList.add('beat'); setTimeout(() => cir.classList.remove('beat'), 90); }
   playBeep(cprCount === 30 ? 520 : 880);
 }
-function cprStart(bpm) { if (bpm) cprBpm = bpm; cprStop(); cprTick(); cprTimer = setInterval(cprTick, Math.round(60000 / cprBpm)); }
+function cprStart(bpm) { if (!cprTimer) MoodleShell.recordTimerStart('cpr'); if (bpm) cprBpm = bpm; cprStop(); cprTick(); cprTimer = setInterval(cprTick, Math.round(60000 / cprBpm)); }
 function cprSetBpm(bpm) { cprBpm = bpm; if (cprTimer) cprStart(bpm); }
 function cprStop() { clearInterval(cprTimer); cprTimer = null; }
 function cprReset() { cprStop(); cprCount = 0; const cnt = document.getElementById('cpr-count'); if (cnt) cnt.textContent = '0'; }
@@ -298,6 +299,38 @@ function validateImportedContent(data) {
   return normalizeContent({ goal: data.goal, compartments });
 }
 
+function switchAdminTab(tab) {
+  const tabs = {
+    content: 'admin-content',
+    stats: 'admin-stats',
+    photos: 'admin-photos'
+  };
+  Object.entries(tabs).forEach(([name, prefix]) => {
+    document.getElementById(prefix + '-tab').classList.toggle('active', tab === name);
+    document.getElementById(prefix + '-tab').setAttribute('aria-selected', String(tab === name));
+    document.getElementById(prefix + '-panel').hidden = tab !== name;
+  });
+  if (tab === 'stats') MoodleShell.renderStatistics();
+}
+
+function exportStatistics() {
+  const state = MoodleShell.getState();
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    level: 1 + Math.floor(state.xp / 100),
+    xp: state.xp,
+    statistics: MoodleShell.getStatistics()
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'pervaya-pomoshch-statistics.json';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function applyContent(nextContent) {
   contentConfig = nextContent;
   try {
@@ -318,8 +351,13 @@ function setAdminStatus(message, isError = false) {
 }
 
 function openAdmin() {
+  if (!MoodleShell.isAdminAuthenticated()) {
+    document.getElementById('admin-login-dialog').showModal();
+    return;
+  }
   renderAdminForm();
   setAdminStatus('');
+  switchAdminTab('content');
   document.getElementById('admin-dialog').showModal();
 }
 
@@ -349,7 +387,11 @@ function resetDemoData() {
       visitedTiles: [],
       visitedCompartments: [],
       quizAttempt: null,
-      quizResult: null
+      quizResult: null,
+      xp: 0,
+      xpAwardedTiles: [],
+      quizXpAwarded: false,
+      quizXpAwardedAttempts: []
     });
     window.location.reload();
   } catch (error) {
@@ -360,7 +402,18 @@ function resetDemoData() {
 
 function bindAdmin() {
   document.getElementById('project-goal-text').textContent = contentConfig.goal;
-  document.getElementById('admin-open').addEventListener('click', openAdmin);
+  const adminOpen = document.getElementById('admin-open');
+  const setAdminButtonVisibility = authenticated => {
+    adminOpen.hidden = !authenticated;
+    adminOpen.style.display = authenticated ? '' : 'none';
+    if (!authenticated) document.getElementById('admin-dialog').close();
+  };
+  setAdminButtonVisibility(MoodleShell.isAdminAuthenticated());
+  window.addEventListener('moodle-admin-auth', event => setAdminButtonVisibility(event.detail.authenticated));
+  adminOpen.addEventListener('click', openAdmin);
+  document.getElementById('admin-content-tab').addEventListener('click', () => switchAdminTab('content'));
+  document.getElementById('admin-stats-tab').addEventListener('click', () => switchAdminTab('stats'));
+  document.getElementById('admin-photos-tab').addEventListener('click', () => switchAdminTab('photos'));
   document.getElementById('admin-save').addEventListener('click', () => {
     try {
       applyContent(contentFromAdminForm());
@@ -372,6 +425,36 @@ function bindAdmin() {
   });
   document.getElementById('admin-export').addEventListener('click', exportAdminData);
   document.getElementById('admin-reset').addEventListener('click', resetDemoData);
+  document.getElementById('admin-export-stats').addEventListener('click', exportStatistics);
+  document.getElementById('admin-reset-stats').addEventListener('click', () => {
+    if (!window.confirm('Сбросить счётчики, журнал действий и XP?')) return;
+    MoodleShell.resetStatistics();
+    document.getElementById('admin-stats-status').textContent = 'Статистика сброшена в этом браузере.';
+  });
+  document.getElementById('admin-photo-upload').addEventListener('click', async () => {
+    const fileInput = document.getElementById('admin-photo-file');
+    const target = document.getElementById('admin-photo-target').value;
+    const status = document.getElementById('admin-photo-status');
+    status.textContent = 'Загрузка…';
+    try {
+      await MoodleShell.uploadProjectPhoto(fileInput.files[0], target);
+      status.textContent = 'Фото загружено и сохранено на сайте.';
+      fileInput.value = '';
+    } catch (error) {
+      console.error('Не удалось загрузить фото проекта.', error);
+      status.textContent = error.message;
+      status.classList.add('admin-error');
+    }
+  });
+  document.getElementById('admin-photo-remove').addEventListener('click', async () => {
+    const target = document.getElementById('admin-photo-target').value;
+    try {
+      await MoodleShell.removeProjectPhoto(target);
+      document.getElementById('admin-photo-status').textContent = 'Фото убрано с выбранного места.';
+    } catch (error) {
+      document.getElementById('admin-photo-status').textContent = error.message;
+    }
+  });
   document.getElementById('admin-import').addEventListener('change', async event => {
     const file = event.target.files[0];
     if (!file) return;

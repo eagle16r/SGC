@@ -38,6 +38,7 @@ if (!isResultPage) {
     qEndTime = null;
   }
   qIndex = 0;
+  if (!restoredAttempt || restoredAttempt.submitted) MoodleShell.recordQuizAttempt();
   saveAttempt();
 }
 
@@ -58,7 +59,10 @@ function finishMoodleQuiz() {
   if (qIndex !== QUIZ.length - 1 || qSubmitted) return;
   qSubmitted = true; qEndTime = new Date();
   let sc = 0; QUIZ.forEach((it, ix) => { if (qAnswers[ix] === it.a) sc++; });
-  MoodleShell.updateState({ quizResult: { score: sc, total: QUIZ.length, percentage: (sc / QUIZ.length) * 100, finishedAt: qEndTime.toISOString() } });
+  const percentage = (sc / QUIZ.length) * 100;
+  MoodleShell.updateState({ quizResult: { score: sc, total: QUIZ.length, percentage, finishedAt: qEndTime.toISOString() } });
+  MoodleShell.recordQuizResult(percentage);
+  MoodleShell.awardQuizXp(qEndTime.toISOString());
   saveAttempt();
   window.location.href = 'quiz-result.html';
 }
@@ -85,6 +89,7 @@ function restartMoodleQuiz() {
   qIndex = 0;
   qStartTime = new Date();
   qEndTime = null;
+  MoodleShell.recordQuizAttempt();
   saveAttempt();
   window.location.href = 'quiz.html';
 }
