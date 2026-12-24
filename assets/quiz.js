@@ -4,11 +4,13 @@ let qFlags = restoredAttempt && restoredAttempt.flags ? restoredAttempt.flags : 
 let qSubmitted = Boolean(restoredAttempt && restoredAttempt.submitted);
 let qStartTime = restoredAttempt && restoredAttempt.startTime ? new Date(restoredAttempt.startTime) : new Date();
 let qEndTime = restoredAttempt && restoredAttempt.endTime ? new Date(restoredAttempt.endTime) : null;
+let qIndex = restoredAttempt && Number.isInteger(restoredAttempt.activeQuestion) ? restoredAttempt.activeQuestion : 0;
+const isResultPage = document.body.dataset.page === 'quiz-result';
 
 function saveAttempt() {
   MoodleShell.updateState({ quizAttempt: {
     answers: qAnswers, flags: qFlags, submitted: qSubmitted,
-    startTime: qStartTime.toISOString(), endTime: qEndTime ? qEndTime.toISOString() : null
+    activeQuestion: qIndex, startTime: qStartTime.toISOString(), endTime: qEndTime ? qEndTime.toISOString() : null
   } });
 }
 
@@ -27,6 +29,18 @@ const QUIZ = [
   { q: "Какая глубина нажатий на центр груди при СЛР у взрослого?", opts: ["2–3 см","5–6 см","8–10 см","1–2 см"], a: 1, exp: "При СЛР выполняют 30 нажатий на центр груди глубиной 5–6 см." }
 ];
 
+if (!isResultPage) {
+  if (qSubmitted) {
+    qAnswers = {};
+    qFlags = {};
+    qSubmitted = false;
+    qStartTime = new Date();
+    qEndTime = null;
+  }
+  qIndex = 0;
+  saveAttempt();
+}
+
 function toggleFlag(idx) {
   qFlags[idx] = !qFlags[idx];
   const btn = document.getElementById('flag-' + idx);
@@ -41,29 +55,61 @@ function selectMoodleAnswer(qi, oi) {
   saveAttempt();
 }
 function finishMoodleQuiz() {
+  if (qIndex !== QUIZ.length - 1 || qSubmitted) return;
   qSubmitted = true; qEndTime = new Date();
   let sc = 0; QUIZ.forEach((it, ix) => { if (qAnswers[ix] === it.a) sc++; });
   MoodleShell.updateState({ quizResult: { score: sc, total: QUIZ.length, percentage: (sc / QUIZ.length) * 100, finishedAt: qEndTime.toISOString() } });
   saveAttempt();
-  renderQuiz();
+  window.location.href = 'quiz-result.html';
 }
-function restartMoodleQuiz() { qAnswers = {}; qFlags = {}; qSubmitted = false; qStartTime = new Date(); qEndTime = null; saveAttempt(); renderQuiz(); }
+function previousMoodleQuestion() {
+  if (qIndex > 0) {
+    qIndex--;
+    saveAttempt();
+    renderQuiz();
+  }
+}
+function nextMoodleQuestion() {
+  if (qIndex < QUIZ.length - 1) {
+    qIndex++;
+    saveAttempt();
+    renderQuiz();
+  } else {
+    finishMoodleQuiz();
+  }
+}
+function restartMoodleQuiz() {
+  qAnswers = {};
+  qFlags = {};
+  qSubmitted = false;
+  qIndex = 0;
+  qStartTime = new Date();
+  qEndTime = null;
+  saveAttempt();
+  window.location.href = 'quiz.html';
+}
 
 function renderQuiz() {
   const box = document.getElementById('quiz-box'); if (!box) return;
-  let totalScore = 0; QUIZ.forEach((item, idx) => { if (qAnswers[idx] === item.a) totalScore++; });
-  const grade100 = ((totalScore / QUIZ.length) * 100).toFixed(2).replace('.', ',');
-  let summaryHtml = qSubmitted ? `<table class="moodle-summary-table"><tr><th>Состояние</th><td>Завершены</td></tr><tr><th>Баллы</th><td>${totalScore.toFixed(2).replace('.', ',')}/${QUIZ.length.toFixed(2).replace('.', ',')}</td></tr><tr><th>Оценка</th><td><b>${grade100}</b> из 100,00</td></tr></table>` : '';
-  let questionsHtml = QUIZ.map((item, idx) => {
-    const ua = qAnswers[idx], isAns = ua !== undefined, isCor = isAns && ua === item.a;
-    const optsHtml = item.opts.map((opt, oi) => {
-      let cls = 'moodle-ans-label', mark = '';
-      if (qSubmitted) { if (oi === item.a) { cls += ' is-correct'; mark = ' ✓'; } else if (oi === ua) { cls += ' is-wrong'; mark = ' ✗'; } }
-      return `<label class="${cls}"><input type="radio" name="mq-${idx}" ${ua===oi?'checked':''} ${qSubmitted?'disabled':''} onchange="selectMoodleAnswer(${idx},${oi})"><span>${oi+1}. ${opt}${mark}</span></label>`;
-    }).join('');
-    return `<div class="moodle-que"><div class="moodle-info"><div class="qno">Вопрос ${idx+1}</div><div id="qstate-${idx}">${qSubmitted?(isAns?'Выполнен':'Нет ответа'):(isAns?'Ответ сохранён':'Пока нет ответа')}</div><div>${qSubmitted?`Баллов: ${(isCor?1:0).toFixed(2).replace('.',',')} из 1,00`:'Балл: 1,00'}</div><button type="button" class="moodle-flag-btn ${qFlags[idx]?'flagged':''}" id="flag-${idx}" onclick="toggleFlag(${idx})">${qFlags[idx]?'⚑ Отмечен':'⚐ Отметить вопрос'}</button></div><div class="moodle-content"><div class="moodle-formulation"><div style="font-weight:600;margin-bottom:8px;">${item.q}</div><div style="font-size:12.5px;margin-bottom:6px;">Выберите один ответ:</div>${optsHtml}</div>${qSubmitted?`<div class="moodle-feedback"><b>${isCor?'Ваш ответ верный.':'Ваш ответ неправильный.'}</b><br>${item.exp}</div>`:''}</div></div>`;
-  }).join('');
-  box.innerHTML = summaryHtml + questionsHtml + `<div class="btn-row">${qSubmitted?'<button class="btn btn-olive" onclick="restartMoodleQuiz()">Пройти тест заново</button>':'<button class="btn btn-olive" onclick="finishMoodleQuiz()">Закончить попытку...</button>'}</div>`;
+  const result = MoodleShell.getState().quizResult;
+  if (isResultPage) {
+    if (!qSubmitted || !result) {
+      window.location.replace('quiz.html');
+      return;
+    }
+    box.innerHTML = `<table class="moodle-summary-table"><tr><th>Состояние</th><td>Тест завершён</td></tr><tr><th>Результат</th><td>${result.score} из ${result.total}</td></tr><tr><th>Оценка</th><td><b>${result.percentage.toFixed(2).replace('.', ',')}</b> из 100,00</td></tr><tr><th>Завершён</th><td>${new Date(result.finishedAt).toLocaleString('ru-RU')}</td></tr></table><p class="grade-note">Результат сохранён и синхронизирован со страницей «Оценки».</p><div class="btn-row"><button class="btn btn-olive" onclick="restartMoodleQuiz()">Пройти тест заново</button><a class="btn btn-light" href="grades.html">Перейти к оценкам</a></div>`;
+    return;
+  }
+
+  const item = QUIZ[qIndex];
+  const answer = qAnswers[qIndex];
+  const optsHtml = item.opts.map((option, optionIndex) =>
+    `<label class="moodle-ans-label"><input type="radio" name="mq-${qIndex}" ${answer === optionIndex ? 'checked' : ''} onchange="selectMoodleAnswer(${qIndex},${optionIndex})"><span>${optionIndex + 1}. ${option}</span></label>`
+  ).join('');
+  const questionStates = QUIZ.map((_, index) =>
+    `<span class="quiz-step ${index === qIndex ? 'current' : ''} ${qAnswers[index] !== undefined ? 'answered' : ''}" aria-label="Вопрос ${index + 1}${qAnswers[index] !== undefined ? ', ответ сохранён' : ''}"></span>`
+  ).join('');
+  box.innerHTML = `<div class="quiz-progress" aria-label="Ход теста">${questionStates}</div><p class="quiz-page-count">Вопрос ${qIndex + 1} из ${QUIZ.length}</p><div class="moodle-que"><div class="moodle-info"><div class="qno">Вопрос ${qIndex + 1}</div><div id="qstate-${qIndex}">${answer !== undefined ? 'Ответ сохранён' : 'Пока нет ответа'}</div><div>Балл: 1,00</div><button type="button" class="moodle-flag-btn ${qFlags[qIndex] ? 'flagged' : ''}" id="flag-${qIndex}" onclick="toggleFlag(${qIndex})">${qFlags[qIndex] ? '⚑ Отмечен' : '⚐ Отметить вопрос'}</button></div><div class="moodle-content"><div class="moodle-formulation"><div style="font-weight:600;margin-bottom:8px;">${item.q}</div><div style="font-size:12.5px;margin-bottom:6px;">Выберите один ответ:</div>${optsHtml}</div></div></div><div class="quiz-navigation"><button class="btn btn-light" type="button" onclick="previousMoodleQuestion()" ${qIndex === 0 ? 'disabled' : ''}>Назад</button><button class="btn btn-olive" type="button" onclick="nextMoodleQuestion()">${qIndex === QUIZ.length - 1 ? 'Завершить тест' : 'Следующий вопрос'}</button></div>`;
 }
 
 renderQuiz();

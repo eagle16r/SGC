@@ -1,5 +1,9 @@
-const TILE_KEYS = ['red','yellow','blue','green','tq','burn','cpr','quiz','proj','qr'];
+const TILE_KEYS = ['kit','tq','burn','cpr','quiz','proj','about'];
+const COMPARTMENT_KEYS = ['red','yellow','blue','green'];
+const CONTENT_STORAGE_KEY = 'moodle-course-content-v1';
+const COURSE_GOAL = 'Обеспечение гражданского населения прифронтовых районов базовыми наборами первой помощи, объём — 10 наборов.';
 const visitedTiles = new Set(MoodleShell.getState().visitedTiles);
+const visitedCompartments = new Set(MoodleShell.getState().visitedCompartments);
 
 const COMPS = {
   red: {
@@ -51,6 +55,41 @@ const COMPS = {
   }
 };
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function normalizeContent(raw) {
+  const compartments = {};
+  COMPARTMENT_KEYS.forEach(key => {
+    const source = raw?.compartments?.[key] || COMPS[key];
+    compartments[key] = {
+      title: typeof source.title === 'string' ? source.title : COMPS[key].title,
+      items: Array.isArray(source.items) ? source.items.filter(item => typeof item === 'string') : [...COMPS[key].items],
+      steps: Array.isArray(source.steps) ? source.steps.filter(step => typeof step === 'string') : [...COMPS[key].steps],
+      warn: typeof source.warn === 'string' ? source.warn : COMPS[key].warn
+    };
+  });
+  return {
+    goal: typeof raw?.goal === 'string' && raw.goal.trim() ? raw.goal.trim() : COURSE_GOAL,
+    compartments
+  };
+}
+
+function readContent() {
+  try {
+    const stored = localStorage.getItem(CONTENT_STORAGE_KEY);
+    return stored ? normalizeContent(JSON.parse(stored)) : normalizeContent({});
+  } catch (error) {
+    console.error('Не удалось загрузить локальный текст курса.', error);
+    return normalizeContent({});
+  }
+}
+
+let contentConfig = readContent();
+
 let tqSec = 0, tqTimer = null, tqFixed = '—';
 let burnRem = 1200, burnTimer = null;
 let coldRem = 900, coldTimer = null;
@@ -75,15 +114,48 @@ function switchTab(tab) {
 
 function updateProgressUI() {
   const bar = document.getElementById('cp-bar');
-  bar.innerHTML = TILE_KEYS.map(k => `<div class="cp-cell ${visitedTiles.has(k) ? 'completed' : ''}" title="${k}"></div>`).join('');
+  if (!bar) return;
+  bar.innerHTML = TILE_KEYS.map(k => `<div class="cp-cell ${visitedTiles.has(k) ? 'completed' : ''}" title="${escapeHtml(k)}"></div>`).join('');
   const pct = Math.round((visitedTiles.size / TILE_KEYS.length) * 100);
-  document.getElementById('cp-label').textContent = `Открыто: ${visitedTiles.size} из ${TILE_KEYS.length}`;
+  document.getElementById('cp-label').textContent = `Разделы: ${visitedTiles.size} из ${TILE_KEYS.length} · Отсеки: ${visitedCompartments.size} из ${COMPARTMENT_KEYS.length}`;
   document.getElementById('overall-pct-text').textContent = pct + '%';
   document.getElementById('overall-circle').setAttribute('stroke-dashoffset', (100.5 * (1 - pct / 100)).toFixed(1));
 }
 
+function renderCompartment(key) {
+  const compartment = contentConfig.compartments[key];
+  if (!compartment) return;
+  const names = { red: 'Красный', yellow: 'Жёлтый', blue: 'Синий', green: 'Зелёный' };
+  const quickLinks = {
+    red: [['tq', 'Таймер жгута CAT и чек-лист 112']],
+    yellow: [['burn', 'Таймер ожога (20 мин)']],
+    blue: [['burn', 'Таймер холода (15 мин)']],
+    green: [['tq', 'Чек-лист вызова 112'], ['cpr', 'Алгоритм СЛР']]
+  };
+  document.querySelectorAll('.compartment-tab').forEach(button => {
+    button.classList.toggle('active', button.dataset.compartment === key);
+    button.setAttribute('aria-selected', String(button.dataset.compartment === key));
+  });
+  document.getElementById('compartment-content').innerHTML = `
+    <div class="detail-grid">
+      <div>
+        <h3>Состав отсека</h3>
+        <ul class="pill-list">${compartment.items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+        <div class="quick-links"><h3>Быстрые ссылки</h3>${quickLinks[key].map(([tile, label]) => `<button type="button" class="btn btn-light" onclick="openTile('${tile}')">${label}</button>`).join('')}</div>
+      </div>
+      <div>
+        <h3>Шаги</h3>
+        <ol class="steps-list">${compartment.steps.map((step, index) => `<li><span class="step-num">${index + 1}</span><span>${escapeHtml(step)}</span></li>`).join('')}</ol>
+        <div class="alert-box"><b>Запреты и важные ограничения</b><br>${escapeHtml(compartment.warn)}</div>
+      </div>
+    </div>`;
+  visitedCompartments.add(key);
+  MoodleShell.markCompartmentVisited(key);
+}
+
 function openTile(key) {
   if (key === 'quiz') { window.location.href = 'quiz.html'; return; }
+  if (key === 'about') { window.location.href = 'about.html'; return; }
   visitedTiles.add(key);
   MoodleShell.markVisited(key);
   document.querySelectorAll('li.tile').forEach(t => {
@@ -96,25 +168,30 @@ function openTile(key) {
   const titleEl = document.getElementById('panel-title');
   const bodyEl = document.getElementById('panel-body');
 
-  if (COMPS[key]) {
-    const c = COMPS[key];
-    titleEl.textContent = c.title;
-    bodyEl.innerHTML = `<div class="detail-grid"><div><h3>Состав отсека</h3><ul class="pill-list">${c.items.map(i=>`<li>${i}</li>`).join('')}</ul></div><div><h3>Мини-инструкция</h3><ol class="steps-list">${c.steps.map((s,idx)=>`<li><span class="step-num">${idx+1}</span><span>${s}</span></li>`).join('')}</ol><div class="alert-box">${c.warn}</div></div></div>`;
+  if (key === 'kit') {
+    titleEl.textContent = 'Отсеки набора (1–4)';
+    bodyEl.innerHTML = `<div class="compartment-tabs" role="tablist" aria-label="Отсеки набора">${COMPARTMENT_KEYS.map(compartment => `<button type="button" class="compartment-tab" role="tab" data-compartment="${compartment}" aria-selected="false">${{ red: 'Красный', yellow: 'Жёлтый', blue: 'Синий', green: 'Зелёный' }[compartment]}</button>`).join('')}</div><div id="compartment-content"></div>`;
+    bodyEl.querySelectorAll('.compartment-tab').forEach(button =>
+      button.addEventListener('click', () => renderCompartment(button.dataset.compartment))
+    );
+    renderCompartment('red');
+  } else if (COMPS[key]) {
+    titleEl.textContent = contentConfig.compartments[key].title;
+    bodyEl.innerHTML = `<div class="detail-grid"><div><h3>Состав отсека</h3><ul class="pill-list">${contentConfig.compartments[key].items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div><div><h3>Шаги</h3><ol class="steps-list">${contentConfig.compartments[key].steps.map((step, index) => `<li><span class="step-num">${index + 1}</span><span>${escapeHtml(step)}</span></li>`).join('')}</ol><div class="alert-box">${escapeHtml(contentConfig.compartments[key].warn)}</div></div></div>`;
+    visitedCompartments.add(key);
+    MoodleShell.markCompartmentVisited(key);
   } else if (key === 'tq') {
-    titleEl.textContent = 'ЭКСТРЕННЫЙ МОДУЛЬ. Таймер жгута CAT и 112';
+    titleEl.textContent = 'Таймер жгута CAT и чек-лист 112';
     bodyEl.innerHTML = `<div class="detail-grid"><div><h3>Таймер наложения жгута CAT</h3><p style="text-align:center;font-size:13px;color:var(--text-muted);" id="tq-fixed-time">Время фиксации: ${tqFixed}</p><div class="timer-display ${tqSec>=3600?'alert':''}" id="tq-display">${fmtHMS(tqSec)}</div><div class="btn-row"><button class="btn btn-red" onclick="tqStart()">Старт</button><button class="btn btn-light" onclick="tqPause()">Пауза</button><button class="btn btn-light" onclick="tqReset()">Сброс</button></div></div><div><h3>Чек-лист звонка 112</h3><ul class="checklist"><li><label><input type="checkbox" onchange="this.closest('label').classList.toggle('done',this.checked)"><span>1. Точный адрес / ориентиры</span></label></li><li><label><input type="checkbox" onchange="this.closest('label').classList.toggle('done',this.checked)"><span>2. Что произошло</span></label></li><li><label><input type="checkbox" onchange="this.closest('label').classList.toggle('done',this.checked)"><span>3. Количество пострадавших</span></label></li><li><label><input type="checkbox" onchange="this.closest('label').classList.toggle('done',this.checked)"><span>4. Сознание и дыхание</span></label></li><li><label><input type="checkbox" onchange="this.closest('label').classList.toggle('done',this.checked)"><span>5. Что сделано (жгут CAT — время!)</span></label></li></ul></div></div>`;
   } else if (key === 'burn') {
-    titleEl.textContent = 'ТАЙМЕРЫ. Ожог (20 мин) и холод (15 мин)';
+    titleEl.textContent = 'Таймеры: ожог (20 мин) и холод (15 мин)';
     bodyEl.innerHTML = `<div class="detail-grid"><div><h3>Охлаждение ожога (20 мин)</h3><div class="timer-display" id="burn-display">${fmtMS(burnRem)}</div><div class="btn-row"><button class="btn btn-olive" onclick="burnStart()">Старт 20:00</button><button class="btn btn-light" onclick="burnPause()">Пауза</button><button class="btn btn-light" onclick="burnReset()">Сброс</button></div></div><div><h3>Холодовой пакет (15 мин)</h3><div class="timer-display" id="cold-display">${fmtMS(coldRem)}</div><div class="btn-row"><button class="btn btn-olive" onclick="coldStart()">Старт 15:00</button><button class="btn btn-light" onclick="coldPause()">Пауза</button><button class="btn btn-light" onclick="coldReset()">Сброс</button></div></div></div>`;
   } else if (key === 'cpr') {
-    titleEl.textContent = '7. СЛР (РЕАНИМАЦИЯ) И МЕТРОНОМ';
+    titleEl.textContent = 'СЛР: алгоритм и метроном';
     bodyEl.innerHTML = `<div class="detail-grid"><div class="cpr-wrap"><div class="cpr-circle" id="cpr-circle"><span id="cpr-count">${cprCount}</span><small>из 30</small></div><p style="margin-top:8px;font-size:13px;" id="cpr-phase">Ритм ${cprBpm} уд/мин</p><div class="btn-row"><button class="btn btn-olive" onclick="cprStart(110)">Старт</button><button class="btn btn-light" onclick="cprStop()">Стоп</button><button class="btn btn-light" onclick="cprReset()">Сброс</button></div><div class="btn-row"><button class="btn btn-light" onclick="cprSetBpm(100)">100/мин</button><button class="btn btn-light" onclick="cprSetBpm(110)">110/мин</button><button class="btn btn-light" onclick="cprSetBpm(120)">120/мин</button><label style="font-size:13px;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="cpr-sound" checked> Звук</label></div></div><div><div class="cpr-steps"><div class="cpr-step"><b>1. Проверьте</b>Сознание и дыхание</div><div class="cpr-step"><b>2. Вызовите 112</b>На громкой связи</div><div class="cpr-step"><b>3. 30 нажатий</b>Глубина 5–6 см</div><div class="cpr-step"><b>4. 2 вдоха / АНД</b>Или только нажатия</div></div></div></div>`;
   } else if (key === 'proj') {
-    titleEl.textContent = 'УПРАВЛЕНИЕ ПРОЕКТОМ. Гант, RACI, бюджет';
-    bodyEl.innerHTML = `<div class="sub-tabs"><button class="sub-tab-btn active" onclick="switchSubTab('gantt',this)">Диаграмма Ганта</button><button class="sub-tab-btn" onclick="switchSubTab('raci',this)">Матрица RACI</button><button class="sub-tab-btn" onclick="switchSubTab('budget',this)">Бюджет</button></div><div class="sub-panel active" id="sp-gantt"><div class="table-wrap"><table class="proj-table"><thead><tr><th>Этап</th><th>Куратор</th><th>Сроки</th><th>График</th></tr></thead><tbody><tr><td>1. Формирование набора</td><td>Сефербекова М.А.</td><td>06.10–12.10</td><td><div class="gantt-bar-bg"><div class="gantt-bar" style="left:0%;width:16%;background:#c62828"></div></div></td></tr><tr><td>2. Мониторинг рынка</td><td>Муртазина А.И.</td><td>13.10–19.10</td><td><div class="gantt-bar-bg"><div class="gantt-bar" style="left:16%;width:16%;background:#c77700"></div></div></td></tr><tr><td>3. Бюджетирование и закупка</td><td>Рахманов Р.М.</td><td>20.10–26.10</td><td><div class="gantt-bar-bg"><div class="gantt-bar" style="left:32%;width:16%;background:#1976d2"></div></div></td></tr><tr><td>4. Сборка и контроль</td><td>Сахтаев Т.Ш.</td><td>27.10–09.11</td><td><div class="gantt-bar-bg"><div class="gantt-bar" style="left:48%;width:32%;background:rgb(122,154,1)"></div></div></td></tr><tr><td>5. Инструкции и передача</td><td>Пензина В.А.</td><td>10.11–16.11</td><td><div class="gantt-bar-bg"><div class="gantt-bar" style="left:80%;width:20%;background:#2e7d32"></div></div></td></tr></tbody></table></div></div><div class="sub-panel" id="sp-raci"><div class="table-wrap"><table class="proj-table"><thead><tr><th>Задача</th><th>Сефербекова</th><th>Рахманов</th><th>Муртазина</th><th>Сахтаев</th><th>Пензина</th></tr></thead><tbody><tr><td>Состав</td><td class="raci-cell raci-A">A</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-I">I</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-R">R</td></tr><tr><td>Закупка</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-A">A</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-C">C</td></tr><tr><td>Сборка</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-R">R</td><td class="raci-cell raci-A">A</td><td class="raci-cell raci-R">R</td></tr></tbody></table></div></div><div class="sub-panel" id="sp-budget"><div class="table-wrap"><table class="proj-table"><thead><tr><th>Отсек</th><th>Розница (10 шт.)</th><th>Опт (на 10 шт.)</th><th>Доля</th></tr></thead><tbody><tr><td>Красный</td><td>7 840 ₽</td><td>6 100 ₽</td><td>25%</td></tr><tr><td>Жёлтый</td><td>5 230 ₽</td><td>1 370 ₽</td><td>16%</td></tr><tr><td>Синий</td><td>13 070 ₽</td><td>8 240 ₽</td><td>41%</td></tr><tr><td>Зелёный и сумка</td><td>5 670 ₽</td><td>2 910 ₽</td><td>18%</td></tr><tr><th>ИТОГО</th><th>31 810 ₽</th><th>18 620 ₽</th><th>100%</th></tr></tbody></table></div></div>`;
-  } else if (key === 'qr') {
-    titleEl.textContent = 'ИНСТРУКЦИЯ И QR-КОД НА ДОКУМЕНТ';
-    bodyEl.innerHTML = `<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;"><img width="166" height="166" alt="QR" style="border:1px solid var(--border-color);padding:6px;background:#fff;" src="https://api.qrserver.com/v1/create-qr-code/?size=166x166&data=https%3A%2F%2Fdocs.google.com%2Fdocument%2Fd%2F1VgxDMzIh89UXkswOJC9nFeUT1isCjQN8%2Fedit%3Fusp%3Ddrivesdk%26ouid%3D108393458696300888664%26rtpof%3Dtrue%26sd%3Dtrue"><div><h3 style="margin-bottom:6px;">Полная инструкция (Google Docs)</h3><a class="btn btn-olive" target="_blank" rel="noopener" href="https://docs.google.com/document/d/1VgxDMzIh89UXkswOJC9nFeUT1isCjQN8/edit?usp=drivesdk&ouid=108393458696300888664&rtpof=true&sd=true">Открыть документ</a><p style="font-size:13px;color:var(--text-muted);margin-top:10px;">Команда гр. 501-51 (МИ СурГУ) · Руководитель: Коваленко Л. А.</p></div></div>`;
+    titleEl.textContent = 'Паспорт проекта: Гант и RACI';
+    bodyEl.innerHTML = `<p>Проект предусматривает комплектацию и передачу 10 базовых наборов. План работ: 06.10.26–16.11.26.</p><a class="btn btn-olive" href="overview.html">Открыть паспорт проекта</a>`;
   }
 
   panel.classList.add('open');
@@ -168,6 +245,151 @@ function cprSetBpm(bpm) { cprBpm = bpm; if (cprTimer) cprStart(bpm); }
 function cprStop() { clearInterval(cprTimer); cprTimer = null; }
 function cprReset() { cprStop(); cprCount = 0; const cnt = document.getElementById('cpr-count'); if (cnt) cnt.textContent = '0'; }
 
+function renderAdminForm() {
+  document.getElementById('admin-goal').value = contentConfig.goal;
+  document.getElementById('admin-compartments').innerHTML = COMPARTMENT_KEYS.map(key => {
+    const compartment = contentConfig.compartments[key];
+    return `<fieldset class="admin-compartment">
+      <legend>${escapeHtml(compartment.title)}</legend>
+      <label class="admin-field">Название<textarea rows="2" data-admin="${key}-title">${escapeHtml(compartment.title)}</textarea></label>
+      <label class="admin-field">Состав (по одному пункту на строку)<textarea rows="4" data-admin="${key}-items">${escapeHtml(compartment.items.join('\n'))}</textarea></label>
+      <label class="admin-field">Шаги (по одному пункту на строку)<textarea rows="5" data-admin="${key}-steps">${escapeHtml(compartment.steps.join('\n'))}</textarea></label>
+      <label class="admin-field">Запреты и ограничения<textarea rows="3" data-admin="${key}-warn">${escapeHtml(compartment.warn)}</textarea></label>
+    </fieldset>`;
+  }).join('');
+}
+
+function contentFromAdminForm() {
+  const compartments = {};
+  COMPARTMENT_KEYS.forEach(key => {
+    const read = field => document.querySelector(`[data-admin="${key}-${field}"]`).value.trim();
+    compartments[key] = {
+      title: read('title'),
+      items: read('items').split('\n').map(item => item.trim()).filter(Boolean),
+      steps: read('steps').split('\n').map(step => step.trim()).filter(Boolean),
+      warn: read('warn')
+    };
+  });
+  return normalizeContent({ goal: document.getElementById('admin-goal').value, compartments });
+}
+
+function validateImportedContent(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      Object.keys(data).some(key => !['version', 'goal', 'compartments'].includes(key)) ||
+      data.version !== 1 || typeof data.goal !== 'string' ||
+      !data.compartments || typeof data.compartments !== 'object' || Array.isArray(data.compartments)) {
+    throw new Error('JSON должен содержать только version, goal и compartments.');
+  }
+  const compartments = {};
+  COMPARTMENT_KEYS.forEach(key => {
+    const item = data.compartments[key];
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        Object.keys(item).some(field => !['title', 'items', 'steps', 'warn'].includes(field)) ||
+        typeof item.title !== 'string' || typeof item.warn !== 'string' ||
+        !Array.isArray(item.items) || !item.items.every(value => typeof value === 'string') ||
+        !Array.isArray(item.steps) || !item.steps.every(value => typeof value === 'string')) {
+      throw new Error(`Некорректные данные отсека «${key}».`);
+    }
+    compartments[key] = { title: item.title, items: item.items, steps: item.steps, warn: item.warn };
+  });
+  if (Object.keys(data.compartments).some(key => !COMPARTMENT_KEYS.includes(key))) {
+    throw new Error('JSON содержит неизвестные разделы.');
+  }
+  return normalizeContent({ goal: data.goal, compartments });
+}
+
+function applyContent(nextContent) {
+  contentConfig = nextContent;
+  try {
+    localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(contentConfig));
+  } catch (error) {
+    console.error('Не удалось сохранить локальный текст курса.', error);
+    throw new Error('Не удалось сохранить данные в localStorage.');
+  }
+  document.getElementById('project-goal-text').textContent = contentConfig.goal;
+  const activeTab = document.querySelector('.compartment-tab.active');
+  if (activeTab) renderCompartment(activeTab.dataset.compartment);
+}
+
+function setAdminStatus(message, isError = false) {
+  const status = document.getElementById('admin-status');
+  status.textContent = message;
+  status.classList.toggle('admin-error', isError);
+}
+
+function openAdmin() {
+  renderAdminForm();
+  setAdminStatus('');
+  document.getElementById('admin-dialog').showModal();
+}
+
+function exportAdminData() {
+  const payload = {
+    version: 1,
+    goal: contentConfig.goal,
+    compartments: Object.fromEntries(COMPARTMENT_KEYS.map(key => {
+      const { title, items, steps, warn } = contentConfig.compartments[key];
+      return [key, { title, items, steps, warn }];
+    }))
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'pervaya-pomoshch-project.json';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function resetDemoData() {
+  if (!window.confirm('Сбросить цель, тексты отсеков, прогресс и попытку теста?')) return;
+  try {
+    localStorage.removeItem(CONTENT_STORAGE_KEY);
+    MoodleShell.updateState({
+      visitedTiles: [],
+      visitedCompartments: [],
+      quizAttempt: null,
+      quizResult: null
+    });
+    window.location.reload();
+  } catch (error) {
+    console.error('Не удалось сбросить локальные демо-данные.', error);
+    setAdminStatus('Не удалось сбросить данные.', true);
+  }
+}
+
+function bindAdmin() {
+  document.getElementById('project-goal-text').textContent = contentConfig.goal;
+  document.getElementById('admin-open').addEventListener('click', openAdmin);
+  document.getElementById('admin-save').addEventListener('click', () => {
+    try {
+      applyContent(contentFromAdminForm());
+      setAdminStatus('Изменения сохранены в этом браузере.');
+    } catch (error) {
+      console.error('Не удалось сохранить изменения редактора.', error);
+      setAdminStatus(error.message, true);
+    }
+  });
+  document.getElementById('admin-export').addEventListener('click', exportAdminData);
+  document.getElementById('admin-reset').addEventListener('click', resetDemoData);
+  document.getElementById('admin-import').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const imported = validateImportedContent(JSON.parse(await file.text()));
+      applyContent(imported);
+      renderAdminForm();
+      setAdminStatus('JSON импортирован и сохранён локально.');
+    } catch (error) {
+      console.error('Не удалось импортировать JSON.', error);
+      setAdminStatus(error.message || 'Не удалось прочитать файл JSON.', true);
+    } finally {
+      event.target.value = '';
+    }
+  });
+}
+
 updateProgressUI();
+bindAdmin();
 const requestedTile = new URLSearchParams(window.location.search).get('tile');
-if (requestedTile) openTile(requestedTile);
+if (requestedTile) openTile(requestedTile === 'red' || requestedTile === 'yellow' || requestedTile === 'blue' || requestedTile === 'green' ? 'kit' : requestedTile);

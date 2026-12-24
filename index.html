@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Курс: Первая помощь рядом! | LMS СурГУ</title>
+  <title>Первая помощь рядом! | LMS СурГУ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,70 +13,73 @@
 <body id="page-course-view-tiles" class="format-tiles limitedwidth path-course path-course-view chrome dir-ltr lang-ru lms-surgu-ru pagelayout-course course-14432 theme uses-drawers has-secondarynavigation" data-bs-theme="light" data-page="course">
   <div id="page-content">
     <header id="page-header">
-                <h1>Основы проектной деятельности и предпринимательской деятельности в здравоохранении: Первая помощь рядом!_Коваленко Л. А.</h1>
-              </header>
+      <h1>Первая помощь рядом!</h1>
+    </header>
     <div class="tab-pane active" id="pane-course">
-                <section id="section-0">
-                  <p>Обеспечение базовыми наборами первой помощи гражданского населения в прифронтовых районах. Нажмите на любую плитку ниже, чтобы открыть состав отсека, таймеры, СЛР-метроном, итоговое тестирование или проектную документацию.</p>
-                  <ul class="activity-list">
-                    <li class="activity-row">
-                      <a class="activity-link" target="_blank" rel="noopener"
-                         href="https://docs.google.com/document/d/1VgxDMzIh89UXkswOJC9nFeUT1isCjQN8/edit?usp=drivesdk&ouid=108393458696300888664&rtpof=true&sd=true">
-                        <span class="mod-icon" style="background:#1f5c99;">DOC</span>
-                        <span>Полная инструкция по применению базового набора первой помощи</span>
-                      </a>
-                      <button type="button" class="btn-subtle-success">✓ Выполнено</button>
-                    </li>
-                    <li class="activity-row">
-                      <button type="button" class="activity-link" onclick="openTile('qr')">
-                        <span class="mod-icon" style="background:#c62828;">QR</span>
-                        <span>QR-код для скачивания инструкции и контакты команды</span>
-                      </button>
-                      <button type="button" class="btn-subtle-success">✓ Выполнено</button>
-                    </li>
-                    <li class="activity-row">
-                      <a class="activity-link" href="tel:112">
-                        <span class="mod-icon" style="background:rgb(122,154,1);">112</span>
-                        <span>Экстренный вызов диспетчера 112 (громкая связь)</span>
-                      </a>
-                      <button type="button" class="btn-subtle-success">✓ Выполнено</button>
-                    </li>
-                  </ul>
-                </section>
+      <section id="section-0">
+        <div class="project-intro">
+          <div>
+            <h2>Цель проекта</h2>
+            <p id="project-goal-text">Обеспечение гражданского населения прифронтовых районов базовыми наборами первой помощи, объём — 10 наборов.</p>
+            <p class="project-meta">Группа 501-51 · Руководитель: Коваленко Л. А. · Заказчик: МИ СурГУ</p>
+          </div>
+          <div class="project-logo">
+            <img src="assets/logo.jpg" alt="Логотип проекта" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+            <div class="image-placeholder" hidden>Логотип проекта</div>
+          </div>
+        </div>
+        <p>Выберите раздел проекта или откройте информацию о команде и руководителе.</p>
+      </section>
 
-                <div id="abovetiles">
-                  <div class="overall-progress">
-                    <span>Общий прогресс</span>
-                    <span id="overall-pct-text">0%</span>
-                    <svg width="36" height="36" viewBox="0 0 40 40">
-                      <circle cx="20" cy="20" r="16" fill="none" stroke="#e6e6e6" stroke-width="5"></circle>
-                      <circle id="overall-circle" cx="20" cy="20" r="16" fill="none" stroke="rgb(122,154,1)" stroke-width="5"
-                              stroke-dasharray="100.5" stroke-dashoffset="100.5" transform="rotate(-90 20 20)"></circle>
-                    </svg>
-                  </div>
-                </div>
+      <div id="abovetiles">
+        <div class="overall-progress">
+          <span>Общий прогресс</span>
+          <span id="overall-pct-text">0%</span>
+          <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
+            <circle cx="20" cy="20" r="16" fill="none" stroke="#e6e6e6" stroke-width="5"></circle>
+            <circle id="overall-circle" cx="20" cy="20" r="16" fill="none" stroke="rgb(122,154,1)" stroke-width="5"
+                    stroke-dasharray="100.5" stroke-dashoffset="100.5" transform="rotate(-90 20 20)"></circle>
+          </svg>
+          <button type="button" class="btn btn-light" id="admin-open">Локальный редактор</button>
+        </div>
+      </div>
 
-                <ul class="tiles" id="multi_section_tiles">
-                  <li class="tile" data-tile="red" onclick="openTile('red')"><div class="tile-pie"></div><div class="tile-textinner">ОТСЕК 1. Красный: сильное кровотечение</div></li>
-                  <li class="tile" data-tile="yellow" onclick="openTile('yellow')"><div class="tile-pie"></div><div class="tile-textinner">ОТСЕК 2. Жёлтый: раны и ожоги</div></li>
-                  <li class="tile" data-tile="blue" onclick="openTile('blue')"><div class="tile-pie"></div><div class="tile-textinner">ОТСЕК 3. Синий: иммобилизация и ушибы</div></li>
-                  <li class="tile" data-tile="green" onclick="openTile('green')"><div class="tile-pie"></div><div class="tile-textinner">ОТСЕК 4. Зелёный: оснащение и 112</div></li>
-                  <li class="tile" data-tile="tq" onclick="openTile('tq')"><div class="tile-pie"></div><div class="tile-textinner">ЭКСТРЕННЫЙ МОДУЛЬ. Таймер жгута CAT и 112</div></li>
-                  <li class="tile" data-tile="burn" onclick="openTile('burn')"><div class="tile-pie"></div><div class="tile-textinner">ТАЙМЕРЫ. Ожог (20 мин) и холод (15 мин)</div></li>
-                  <li class="tile" data-tile="cpr" onclick="openTile('cpr')"><div class="tile-pie"></div><div class="tile-textinner">7. СЛР (РЕАНИМАЦИЯ) И МЕТРОНОМ</div></li>
-                  <li class="tile" data-tile="quiz" onclick="openTile('quiz')"><div class="tile-pie"></div><div class="tile-textinner">ИТОГОВОЕ ТЕСТИРОВАНИЕ (12 вопросов)</div></li>
-                  <li class="tile" data-tile="proj" onclick="openTile('proj')"><div class="tile-pie"></div><div class="tile-textinner">УПРАВЛЕНИЕ ПРОЕКТОМ. Гант, RACI, бюджет</div></li>
-                  <li class="tile" data-tile="qr" onclick="openTile('qr')"><div class="tile-pie"></div><div class="tile-textinner">ИНСТРУКЦИЯ И QR-КОД НА ДОКУМЕНТ</div></li>
-                </ul>
+      <ul class="tiles" id="multi_section_tiles">
+        <li class="tile" data-tile="kit" onclick="openTile('kit')"><div class="tile-pie"></div><div class="tile-textinner">Отсеки набора (1–4)</div></li>
+        <li class="tile" data-tile="tq" onclick="openTile('tq')"><div class="tile-pie"></div><div class="tile-textinner">Таймер жгута CAT и чек-лист 112</div></li>
+        <li class="tile" data-tile="burn" onclick="openTile('burn')"><div class="tile-pie"></div><div class="tile-textinner">Таймеры: ожог (20 мин) и холод (15 мин)</div></li>
+        <li class="tile" data-tile="cpr" onclick="openTile('cpr')"><div class="tile-pie"></div><div class="tile-textinner">СЛР: алгоритм и метроном</div></li>
+        <li class="tile" data-tile="quiz" onclick="openTile('quiz')"><div class="tile-pie"></div><div class="tile-textinner">Итоговый тест (12 вопросов)</div></li>
+        <li class="tile" data-tile="proj" onclick="openTile('proj')"><div class="tile-pie"></div><div class="tile-textinner">Паспорт проекта: Гант и RACI</div></li>
+        <li class="tile" data-tile="about" onclick="openTile('about')"><div class="tile-pie"></div><div class="tile-textinner">О нас (команда и руководитель)</div></li>
+      </ul>
 
-                <div class="tile-panel" id="tile-panel">
-                  <div class="tile-panel-head">
-                    <h2 id="panel-title">Раздел</h2>
-                    <button type="button" class="btn btn-light" onclick="closeTile()">Закрыть ×</button>
-                  </div>
-                  <div id="panel-body"></div>
-                </div>
-              </div>
+      <div class="tile-panel" id="tile-panel">
+        <div class="tile-panel-head">
+          <h2 id="panel-title">Раздел</h2>
+          <button type="button" class="btn btn-light" onclick="closeTile()">Закрыть ×</button>
+        </div>
+        <div id="panel-body"></div>
+      </div>
+      <dialog id="admin-dialog" class="admin-dialog" aria-labelledby="admin-title">
+        <form method="dialog" class="admin-dialog-head">
+          <h2 id="admin-title">Локальный редактор проекта</h2>
+          <button type="submit" class="btn btn-light" aria-label="Закрыть редактор">Закрыть ×</button>
+        </form>
+        <div class="admin-dialog-content">
+          <label class="admin-field">Цель проекта
+            <textarea id="admin-goal" rows="3"></textarea>
+          </label>
+          <div id="admin-compartments"></div>
+          <div class="admin-actions">
+            <button type="button" class="btn btn-olive" id="admin-save">Сохранить</button>
+            <button type="button" class="btn btn-light" id="admin-export">Экспорт JSON</button>
+            <label class="btn btn-light file-button">Импорт JSON<input type="file" id="admin-import" accept="application/json,.json"></label>
+            <button type="button" class="btn btn-red" id="admin-reset">Сброс демо-данных</button>
+          </div>
+          <p id="admin-status" class="grade-note" role="status" aria-live="polite"></p>
+        </div>
+      </dialog>
   </div>
   <script src="assets/moodle-shell.js"></script>
   <script src="assets/course.js"></script>
